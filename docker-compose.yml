@@ -59,6 +59,35 @@ services:
       redis:
         condition: service_healthy
 
+  order-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:-orders}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "orders", "-d", "orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  order-service:
+    image: ${ORDER_SERVICE_IMAGE:-ghcr.io/roob1e/jac_orderservice:latest}
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://order-db:5432/orders
+      DB_USER: orders
+      DB_PASSWORD: ${ORDER_DB_PASSWORD:-orders}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWKS_URI: http://auth-service:8082/.well-known/jwks.json
+      USER_SERVICE_URL: http://user-service:8081
+    depends_on:
+      order-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   api-gateway:
     image: ghcr.io/roob1e/jac_api_gateway
     ports:
@@ -67,6 +96,8 @@ services:
       SPRING_PROFILES_ACTIVE: docker
       AUTH_SERVICE_URL: http://auth-service:8082
       USER_SERVICE_URL: http://user-service:8081
+      ORDER_SERVICE_URL: http://order-service:8083
     depends_on:
       - auth-service
       - user-service
+      - order-service
